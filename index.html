@@ -198,7 +198,7 @@ body {
       I locked it
     </button>
     <button class="link" id="noPhoto" type="button">Log without photo</button>
-    <span class="ver">v6</span>
+    <span class="ver">v7</span>
     <input class="vh" type="file" id="cam" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
   </footer>
 </div>
@@ -553,7 +553,7 @@ body {
   load().then(list => { entries = trim(list.slice().sort((a, b) => b.at - a.at)); render(); }).catch(() => {});
   setInterval(render, 30000);
   // A Home Screen app resumes without reloading, so check for a newer version whenever it comes back.
-  const VERSION = 6;
+  const VERSION = 7;
   const checkUpdate = () => fetch("version.json?t=" + Date.now(), { cache: "no-store" })
     .then(r => r.json()).then(j => { if (j.v > VERSION) location.reload(); }).catch(() => {});
   checkUpdate();
