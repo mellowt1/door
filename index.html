@@ -20,7 +20,7 @@
 :root {
   --bg: #f2f4f3;
   --ink: #16201f;
-  --muted: #6b7876;
+  --muted: #667271;
   --line: #dde3e1;
   --door: #1f4e5f;
   --brass: #a87a2f;
@@ -111,13 +111,14 @@ body {
   border-radius: 16px; overflow: hidden; width: min(240px, 70vw);
 }
 .photo img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+/* 44 px to touch: 6 px more padding above and below, taken back by the margin, so nothing moves. */
 .undo {
   appearance: none; border: 0; background: none; color: var(--muted);
-  font: 500 14px var(--body); padding: 8px; cursor: pointer;
+  font: 500 14px var(--body); padding: 14px 8px; margin: -6px 0; cursor: pointer;
 }
 .undo.armed { color: var(--danger); }
 .remind { margin: 6px 0 0; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; text-wrap: balance; max-width: 32ch; }
-.connect { align-self: center; margin: -12px 0 12px; font-size: 13px; }
+.connect { align-self: center; padding-block: 15px; margin: -19px 0 5px; font-size: 13px; }
 
 /* ---------- history ---------- */
 .history { padding-bottom: 24px; }
