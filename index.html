@@ -182,6 +182,7 @@ body {
     <button class="undo" id="seePhoto" type="button" hidden>See that photo</button>
     <button class="undo" id="undo" type="button" hidden>Remove</button>
     <p class="remind" id="remind" hidden></p>
+    <p class="remind" id="sync" hidden>Not synced with paul-hub yet</p>
   </main>
 
   <section class="history" id="history" hidden>
@@ -209,6 +210,7 @@ body {
   let entries = [];        // newest first: {id, at: ms, word, photo?: dataURL}
   let armed = false;       // "Remove" waiting for a second tap
   let code = "", codeBad = false, flushing = false;   // paul-hub (see below)
+  let failed = "";         // "lock" or "remove": the last save did not reach the phone's storage. render() shows it until a save works.
   let next = null;         // the hub's next reminder: {title, start, remindAt}
 
   // ---------- storage: IndexedDB, one record holding the whole log ----------
@@ -226,15 +228,17 @@ body {
       q.onerror = () => res([]);
     });
   }
+  // True when the phone took it. The caller puts the list back and sets `failed` when it did not.
   async function save() {
     try {
       const db = await idb;
       await new Promise((res, rej) => {
         const tx = db.transaction("kv", "readwrite");
         tx.objectStore("kv").put(entries, "entries");
-        tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+        tx.oncomplete = res; tx.onerror = tx.onabort = () => rej(tx.error);   // a full phone can abort without an error event
       });
-    } catch { $("when").textContent = "Couldn't save on this phone. Check storage space."; }
+      return true;
+    } catch { return false; }
   }
 
   // ---------- time words ----------
@@ -270,7 +274,13 @@ body {
   function render() {
     const hero = $("hero"), last = entries[0], when = $("when");
     when.textContent = "";
-    if (!last) {
+    if (failed === "lock") {
+      // The lock just tapped is not on this phone: never green, and the reason stays through every redraw until a save works.
+      hero.dataset.state = "unsaved";
+      $("answer").textContent = "Not saved";
+      when.textContent = "Couldn't save on this phone. Check storage space.";
+      $("photoBtn").hidden = true; $("undo").hidden = true; $("word").hidden = true; $("seePhoto").hidden = true;
+    } else if (!last) {
       hero.dataset.state = "none";
       $("answer").textContent = "Did I lock it?";
       when.textContent = "Tap below when you lock up. A photo of the key is the best proof.";
@@ -294,6 +304,7 @@ body {
       $("photoBtn").hidden = !(fresh && last.photo);
       $("undo").textContent = armed ? "Tap again to remove" : "Remove";
       $("undo").classList.toggle("armed", armed);
+      if (failed === "remove") when.textContent = "Couldn't remove it on this phone. Check storage space.";
     }
 
     const line = remindLine();
@@ -301,6 +312,8 @@ body {
     $("remind").hidden = !line;
     $("connect").hidden = !!code && !codeBad;
     $("connect").textContent = codeBad ? "paul-hub did not know that code. Connect again" : "Connect to paul-hub";
+    // Something still waits to go to paul-hub (offline, or the hub did not answer). Not while a send is under way.
+    $("sync").hidden = !(code && !codeBad && !flushing && queue().length);
 
     const older = entries.slice(1, 6), list = $("list");
     list.textContent = "";
@@ -385,10 +398,12 @@ body {
     const e = { id: at.toString(36) + "-" + Math.random().toString(36).slice(2, 6), at, word: pickWord() };
     if (photo) e.photo = photo;
     entries = trim([e, ...entries]);
+    // Stored first: "Locked" is only shown, and paul-hub only told, for a lock this phone holds.
+    if (!(await save())) { entries = entries.filter(x => x !== e); failed = "lock"; render(); return; }
+    failed = "";
+    tellHub({ id: e.id, at: e.at, word: e.word, photo: !!photo });
     render();
     celebrate();
-    await save();
-    tellHub({ id: e.id, at: e.at, word: e.word, photo: !!photo });
   }
 
   $("undo").onclick = async () => {
@@ -398,11 +413,12 @@ body {
       return;
     }
     armed = false;
-    const gone = entries[0];
+    const gone = entries[0], was = entries;
     entries = entries.slice(1);
-    render();
-    await save();
+    if (!(await save())) { entries = was; failed = "remove"; render(); return; }   // still stored, so still shown
+    failed = "";
     if (gone && gone.id) tellHub({ remove: gone.id });
+    render();
   };
 
   // ---------- photo: shrink before storing ----------
@@ -473,6 +489,14 @@ body {
   const queue = () => { try { return JSON.parse(store.get("door.queue")) || []; } catch { return []; } };
   const setQueue = q => store.set("door.queue", q.length ? JSON.stringify(q.slice(-40)) : null);
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  // One request to paul-hub, given up after 12 s (the reading of the answer included) so a line that connects
+  // and then goes quiet cannot hold the queue. It then fails like being offline.
+  const HUB_MS = 12000;
+  function askHub(path, opts) {
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(), HUB_MS);   // left to run out: stopping a finished request does nothing
+    return fetch(HUB + path, { ...opts, signal: stop.signal });
+  }
   function tellHub(item) {
     let q = queue();
     // A lock removed before it went out never needs to go.
@@ -491,10 +515,10 @@ body {
         const body = item.remove ? { id: item.remove } : item;
         let res;
         try {
-          res = await fetch(HUB + "/api/door/" + code + (item.remove ? "/remove" : "/lock"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-        } catch { break; }                                     // offline: the next open or "online" tries again
+          res = await askHub("/api/door/" + code + (item.remove ? "/remove" : "/lock"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        } catch { break; }                                     // offline or no answer: the next open or "online" tries again
         if (res.status === 404) { codeBad = true; break; }    // a wrong code: keep the queue for the right one
-        if (res.status >= 500 || res.status === 429) break;
+        if (!res.ok && res.status !== 400) break;             // 500, 429, a 403 from the network on the way: not the hub's verdict, keep it
         setQueue(queue().filter(x => !same(x, item)));        // stored, or refused for good (400)
         sent = true;
       }
@@ -504,7 +528,7 @@ body {
   async function refreshNext() {
     if (!code || codeBad || !navigator.onLine) return;
     try {
-      const res = await fetch(HUB + "/api/door/" + code, { cache: "no-store" });
+      const res = await askHub("/api/door/" + code, { cache: "no-store" });
       if (res.status === 404) { codeBad = true; render(); return; }
       if (!res.ok) return;
       const j = await res.json();
