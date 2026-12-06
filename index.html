@@ -29,6 +29,13 @@
   --danger: #c0392b;
   --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
   --body: "Figtree", "Segoe UI", system-ui, sans-serif;
+  /* The kit (shared by Paul's apps): one curve, four timings, three radii. */
+  --ease: cubic-bezier(.32, .72, 0, 1);
+  --t-press: 120ms; --t-exit: 200ms; --t-move: 300ms; --t-sheet: 450ms;
+  --r-1: 6px; --r-2: 12px; --r-3: 20px; --r-pill: 999px;
+  /* The one curve kept apart: the key turn and the ring speed up into the bolt and stop on the
+     clack at .49 s, like a real lock. It never overshoots. */
+  --turn: cubic-bezier(.55, 0, .45, 1);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -62,10 +69,10 @@ body {
 .ring { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
 .ring circle { fill: none; stroke-width: 4; }
 .track { stroke: var(--line); }
-.prog { stroke: var(--ok); stroke-linecap: round; stroke-dasharray: 327; stroke-dashoffset: 327; transition: stroke-dashoffset .4s; }
+.prog { stroke: var(--ok); stroke-linecap: round; stroke-dasharray: 327; stroke-dashoffset: 327; transition: stroke-dashoffset var(--t-sheet) var(--ease); }
 .knob {
   width: 22px; height: 78px; border-radius: 11px; background: var(--brass);
-  transition: transform .7s cubic-bezier(.3,1.4,.5,1);
+  transition: transform var(--t-sheet) var(--ease);
 }
 .ripple { width: 100%; height: 100%; border-radius: 50%; border: 3px solid var(--ok); opacity: 0; pointer-events: none; }
 .hero[data-state="fresh"] .prog { stroke-dashoffset: 0; }
@@ -76,30 +83,32 @@ body {
   background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--ok) 28%, transparent), transparent 62%);
 }
 .word {
-  margin: 4px 0 0; padding: 8px 16px; border: 1px solid var(--line); border-radius: 999px;
+  margin: 4px 0 0; padding: 8px 16px; border: 1px solid var(--line); border-radius: var(--r-pill);
   color: var(--muted); font-size: 15px;
 }
 .word b { font: 700 17px/1 var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--brass); margin-left: 4px; }
 
-/* ---------- the lock moment ---------- */
-.hero.play .knob { animation: turn .5s cubic-bezier(.55,0,.3,1.35) both; transition: none; }
-.hero.play .prog { animation: draw .5s .02s ease-in-out both; transition: none; }
-.hero.play .turn { animation: thunk .42s .48s ease-out both; }
-.hero.play .ripple { animation: ripple .9s .5s ease-out both; }
+/* ---------- the lock moment ----------
+   Same beats and timing as before (the clack lands at .49 s); the curves are the kit's, so
+   nothing bounces: the bolt lands with one press in, the answer and the word settle in place. */
+.hero.play .knob { animation: turn .5s var(--turn) both; transition: none; }
+.hero.play .prog { animation: draw .5s .02s var(--turn) both; transition: none; }
+.hero.play .turn { animation: thunk .42s .48s var(--ease) both; }
+.hero.play .ripple { animation: ripple .9s .5s var(--ease) both; }
 .hero.play .ripple.r2 { animation-delay: .66s; }
-.hero.play .wash { animation: wash 1.6s .45s ease-out both; }
-.hero.play .answer { animation: rise .55s .55s cubic-bezier(.2,.9,.3,1.25) both; }
-.hero.play .when { animation: fade .4s .78s both; }
-.hero.play .word { animation: pop .6s 1s cubic-bezier(.3,1.7,.5,1) both; }
-.hero.play .photo { animation: fade .5s .9s both; }
+.hero.play .wash { animation: wash 1.6s .45s var(--ease) both; }
+.hero.play .answer { animation: rise var(--t-sheet) .55s var(--ease) both; }
+.hero.play .when { animation: fade var(--t-move) .78s var(--ease) both; }
+.hero.play .word { animation: pop var(--t-sheet) 1s var(--ease) both; }
+.hero.play .photo { animation: fade var(--t-sheet) .9s var(--ease) both; }
 @keyframes turn   { from { transform: rotate(0deg); } to { transform: rotate(90deg); } }
 @keyframes draw   { from { stroke-dashoffset: 327; } to { stroke-dashoffset: 0; } }
-@keyframes thunk  { 0% { transform: scale(1); } 30% { transform: scale(.88); } 65% { transform: scale(1.08); } 100% { transform: scale(1); } }
+@keyframes thunk  { 0% { transform: scale(1); } 30% { transform: scale(.94); } 100% { transform: scale(1); } }
 @keyframes ripple { from { opacity: .7; transform: scale(1); } to { opacity: 0; transform: scale(2.3); } }
 @keyframes wash   { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes rise   { from { opacity: 0; transform: translateY(16px) scale(.94); } to { opacity: 1; transform: none; } }
+@keyframes rise   { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @keyframes fade   { from { opacity: 0; } to { opacity: 1; } }
-@keyframes pop    { from { opacity: 0; transform: scale(.5); } to { opacity: 1; transform: none; } }
+@keyframes pop    { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
 
 .answer { margin: 8px 0 0; font: 700 40px/1.05 var(--display); letter-spacing: -.01em; text-wrap: balance; }
 .hero[data-state="fresh"] .answer { color: var(--ok); }
@@ -108,7 +117,7 @@ body {
 
 .photo {
   margin: 10px 0 0; padding: 0; border: 0; background: none; cursor: zoom-in;
-  border-radius: 16px; overflow: hidden; width: min(240px, 70vw);
+  border-radius: var(--r-2); overflow: hidden; width: min(240px, 70vw);
 }
 .photo img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
 /* 44 px to touch: 6 px more padding above and below, taken back by the margin, so nothing moves. */
@@ -138,13 +147,14 @@ body {
   background: linear-gradient(to bottom, transparent, var(--bg) 22%);
 }
 .btn {
-  appearance: none; border: 0; border-radius: 18px; width: 100%; min-height: 64px;
+  appearance: none; border: 0; border-radius: var(--r-3); width: 100%; min-height: 64px;
   background: var(--door); color: var(--bg);
   font: 600 19px/1 var(--body); cursor: pointer;
   display: flex; align-items: center; justify-content: center; gap: 10px;
 }
 .btn svg { width: 22px; height: 22px; }
-.btn:active { transform: scale(.98); }
+.btn { transition: transform var(--t-press) var(--ease), opacity var(--t-press) var(--ease); }
+.btn:active { transform: scale(.97); }
 .btn[disabled] { opacity: .6; }
 .link {
   appearance: none; border: 0; background: none; color: var(--muted);
@@ -159,11 +169,13 @@ body {
   display: grid; place-items: center; cursor: zoom-out;
   padding: max(16px, env(safe-area-inset-top, 0px)) 16px max(16px, env(safe-area-inset-bottom, 0px));
 }
-.viewer img { max-width: 100%; max-height: 100%; border-radius: 12px; }
+.viewer img { max-width: 100%; max-height: 100%; border-radius: var(--r-2); }
 
+/* Reduced motion (the kit): nothing moves; the words fade in over 150 ms and a tap dims. */
 @media (prefers-reduced-motion: reduce) {
-  .knob, .prog { transition: none; } .btn:active { transform: none; }
+  .knob, .prog { transition: none; } .btn:active { transform: none; opacity: .8; }
   .hero.play *, .hero.play .wash { animation: none !important; }
+  .hero.play .answer, .hero.play .when, .hero.play .word, .hero.play .photo { animation: fade 150ms var(--ease) both !important; }
 }
 </style>
 </head>
@@ -198,7 +210,7 @@ body {
       I locked it
     </button>
     <button class="link" id="noPhoto" type="button">Log without photo</button>
-    <span class="ver">v7</span>
+    <span class="ver">v8</span>
     <input class="vh" type="file" id="cam" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
   </footer>
 </div>
@@ -553,7 +565,7 @@ body {
   load().then(list => { entries = trim(list.slice().sort((a, b) => b.at - a.at)); render(); }).catch(() => {});
   setInterval(render, 30000);
   // A Home Screen app resumes without reloading, so check for a newer version whenever it comes back.
-  const VERSION = 7;
+  const VERSION = 8;
   const checkUpdate = () => fetch("version.json?t=" + Date.now(), { cache: "no-store" })
     .then(r => r.json()).then(j => { if (j.v > VERSION) location.reload(); }).catch(() => {});
   checkUpdate();
