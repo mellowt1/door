@@ -1,5 +1,5 @@
 // Offline shell: network first for the page (so updates arrive), cache as fallback.
-const CACHE = "door-v8";
+const CACHE = "door-v9";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icon.svg", "icon-180.png", "icon-192.png", "icon-512.png"];
 // Never stored: the update check (version.json?t=<now> made a new entry on every open) and anything else with a query string.
 const skip = url => url.search !== "" || url.pathname.endsWith("/version.json");

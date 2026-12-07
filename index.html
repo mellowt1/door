@@ -210,7 +210,7 @@ body {
       I locked it
     </button>
     <button class="link" id="noPhoto" type="button">Log without photo</button>
-    <span class="ver">v8</span>
+    <span class="ver">v9</span>
     <input class="vh" type="file" id="cam" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
   </footer>
 </div>
@@ -414,6 +414,7 @@ body {
     // Stored first: "Locked" is only shown, and paul-hub only told, for a lock this phone holds.
     if (!(await save())) { entries = entries.filter(x => x !== e); failed = "lock"; render(); return; }
     failed = "";
+    Views.view(photo ? "lock:photo" : "lock");   // a lock this phone holds, with or without its photo
     tellHub({ id: e.id, at: e.at, word: e.word, photo: !!photo });
     render();
     celebrate();
@@ -430,6 +431,7 @@ body {
     entries = entries.slice(1);
     if (!(await save())) { entries = was; failed = "remove"; render(); return; }   // still stored, so still shown
     failed = "";
+    Views.view("remove");   // the second tap, once the phone has let it go
     if (gone && gone.id) tellHub({ remove: gone.id });
     render();
   };
@@ -463,7 +465,8 @@ body {
     finally { b.disabled = false; }
   };
   $("seePhoto").onclick = () => $("photoBtn").onclick();
-  $("photoBtn").onclick = () => {
+  $("photoBtn").onclick = () => {   // the photo itself, or "See that photo"
+    Views.view("sheet:photo");
     const v = document.createElement("div"); v.className = "viewer";
     const i = document.createElement("img"); i.src = $("photo").src; i.alt = $("photo").alt;
     v.append(i); v.onclick = () => v.remove(); document.body.append(v);
@@ -558,6 +561,49 @@ body {
     render(); flush(); refreshNext();
   };
 
+  /* Views: which screens and sheets get opened, counted on this phone per day and sent to paul-hub
+   * in one small beacon when the app is hidden (POST /api/views/:code, text/plain, no preflight).
+   * Names only, never content. Nothing is sent without a code, so other people's phones send nothing.
+   * Counts wait in localStorage until a beacon is queued; at most 60 names a day, 8 days kept.
+   *
+   *   Views.view('sheet:edit')   count one opening
+   *   Views.flush()              send what is waiting now (called on hide)
+   *
+   * ADAPT per app: APP, the storage KEY's prefix, hub() (the hub base URL the app already uses),
+   * code() (the code the app already has, or '' when it has none), who() ('' except Kitchen).
+   * Here: a lock (logLock: "lock" or "lock:photo"), the photo viewer (photoBtn: "sheet:photo"), a removal
+   * (undo: "remove"). The code is the one takeCode and Connect keep in door.code; none while paul-hub says it is wrong. */
+  const Views = (() => {
+    const APP = 'door';                        // todo | morning | lift | kitchen | feeling | door
+    const KEY = APP + '.views';                // apps on one origin share localStorage: keep the app in the key
+    const hub = () => HUB;
+    const code = () => { const c = store.get('door.code') || ''; return CODE_RE.test(c) && !codeBad ? c : ''; }; // the app's own code; '' = send nothing
+    const who = () => '';
+    const MAX_NAMES = 60, KEEP_DAYS = 8;
+    const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
+    const save = (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} };
+    function view(name) {
+      if (!/^[a-z0-9][a-z0-9:._-]{0,39}$/.test(name)) return;
+      const all = load(), d = today(), day = all[d] || (all[d] = {});
+      if (!(name in day) && Object.keys(day).length >= MAX_NAMES) return;
+      day[name] = Math.min((day[name] || 0) + 1, 2000);
+      const keep = Object.keys(all).sort().slice(-KEEP_DAYS);
+      save(Object.fromEntries(keep.map((k) => [k, all[k]])));
+    }
+    function flush() {
+      const c = code(), days = load();
+      if (!c || !Object.keys(days).length || !navigator.sendBeacon) return;
+      const body = JSON.stringify(who() ? { app: APP, who: who(), days } : { app: APP, days });
+      try { if (navigator.sendBeacon(`${hub()}/api/views/${encodeURIComponent(c)}`, new Blob([body], { type: 'text/plain' }))) save({}); } catch {}
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flush(); else view('open');
+    });
+    view('open');
+    return { view, flush };
+  })();
+
   // ---------- start ----------
   code = takeCode();
   try { next = JSON.parse(store.get("door.next")); } catch { next = null; }
@@ -565,7 +611,7 @@ body {
   load().then(list => { entries = trim(list.slice().sort((a, b) => b.at - a.at)); render(); }).catch(() => {});
   setInterval(render, 30000);
   // A Home Screen app resumes without reloading, so check for a newer version whenever it comes back.
-  const VERSION = 8;
+  const VERSION = 9;
   const checkUpdate = () => fetch("version.json?t=" + Date.now(), { cache: "no-store" })
     .then(r => r.json()).then(j => { if (j.v > VERSION) location.reload(); }).catch(() => {});
   checkUpdate();
